@@ -1,7 +1,7 @@
 //! The Sega 315-5313: the Mega Drive's video display processor.
 //!
-//! This crate is being built in stages under emu198x/emu198x#2033. This
-//! stage is the chip's bus side and its clock:
+//! This crate is being built in stages under emu198x/emu198x#2033. It
+//! models the chip's bus side and its clock, and the picture it draws:
 //!
 //! - its three memories: 64 KB of VRAM, 64 words of CRAM and 40 of VSRAM;
 //! - the control port's two-word command latch and the 24 registers;
