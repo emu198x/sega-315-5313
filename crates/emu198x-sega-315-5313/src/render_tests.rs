@@ -382,3 +382,28 @@ fn a_pal_v30_frame_has_240_picture_lines() {
         argb(RED, 0)
     );
 }
+
+#[test]
+fn the_border_above_the_picture_shows_none_of_the_last_line() {
+    let mut vdp = display(true);
+    solid_tile(&mut vdp, 1, 1);
+    vdp.cram[1] = RED;
+    map(&mut vdp, PLANE_B, 64, 39, 27, 1);
+    // The second frame's border is drawn after the first frame's last line.
+    frame(&mut vdp);
+    frame(&mut vdp);
+    assert_eq!(
+        pixel(&vdp, 319, 223),
+        argb(RED, 0),
+        "the picture's last cell"
+    );
+    for y in 0..top(&vdp) {
+        for x in 0..LINE_WIDTH {
+            assert_eq!(
+                vdp.framebuffer()[y * LINE_WIDTH + x],
+                argb(0, 0),
+                "border pixel {x},{y}"
+            );
+        }
+    }
+}

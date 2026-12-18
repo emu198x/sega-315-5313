@@ -442,6 +442,10 @@ impl Vdp {
         }
         if self.vcounter == 0x1FF && self.mode_5() {
             self.state = State::Preparing;
+            // The line above is still going out, as border. Until this
+            // line's columns replace it, the buffer holds the last frame's
+            // final line, which must not show there.
+            self.composite.fill(0);
         }
     }
 
