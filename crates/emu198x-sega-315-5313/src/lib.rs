@@ -351,6 +351,28 @@ impl Vdp {
         }
     }
 
+    /// How many of the next master clocks only count down the current slot.
+    #[must_use]
+    pub fn quiet_mclks(&self) -> u32 {
+        self.slot_left
+    }
+
+    /// Advance `mclks` master clocks at once, as that many calls to
+    /// [`tick`](Self::tick) would.
+    ///
+    /// `mclks` must be no more than [`quiet_mclks`](Self::quiet_mclks).
+    pub fn skip_quiet(&mut self, mclks: u32) {
+        debug_assert!(mclks <= self.slot_left, "skipped past the start of a slot");
+        if mclks == 0 {
+            return;
+        }
+        self.slot_left -= mclks;
+        self.mclk += u64::from(mclks);
+        if self.slot_left == 0 {
+            self.hslot = self.width().next_hslot(self.hslot);
+        }
+    }
+
     /// Everything that happens at the start of a slot.
     fn begin_slot(&mut self) {
         if !self.mode_5() {
@@ -828,6 +850,13 @@ impl Vdp {
         self.sprite_overflow = false;
         self.sprite_collision = false;
         value
+    }
+
+    /// Whether the vertical interrupt is waiting to be acknowledged: bit 7 of
+    /// [`status`](Self::status).
+    #[must_use]
+    pub fn vint_pending(&self) -> bool {
+        self.vint_pending
     }
 
     /// The status register, without the side effects of reading it.
