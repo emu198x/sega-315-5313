@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/emu198x/sega-315-5313/compare/emu198x-sega-315-5313-v0.1.3...emu198x-sega-315-5313-v0.1.4) - 2026-12-28
+
+### Added
+
+- let a board leave the VDP behind until it matters
+
 ## [0.1.3](https://github.com/emu198x/sega-315-5313/compare/emu198x-sega-315-5313-v0.1.2...emu198x-sega-315-5313-v0.1.3) - 2026-12-28
 
 ### Added
