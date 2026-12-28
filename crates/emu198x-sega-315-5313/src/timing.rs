@@ -90,6 +90,25 @@ impl Width {
         }
     }
 
+    /// The fewest master clocks from the start of slot `from` to the start of
+    /// whichever of `slots` comes first, counting HSYNC's longer slots as
+    /// ordinary ones. `slots` must be in order, starting with slot 0.
+    pub(crate) fn min_mclks_to(self, from: u8, slots: [u8; 3]) -> u32 {
+        let (skipped, slot_mclks) = match self {
+            Self::H40 => (183..229, MCLKS_SLOT_H40),
+            Self::H32 => (148..233, MCLKS_SLOT_H32),
+        };
+        let count = match slots.into_iter().find(|&slot| slot >= from) {
+            Some(slot) => u32::from(slot - from),
+            // On through the slot numbers the line skips, to slot 0.
+            None if from < skipped.start => {
+                u32::from(skipped.start - from) + (256 - u32::from(skipped.end))
+            }
+            None => 256 - u32::from(from),
+        };
+        count * slot_mclks
+    }
+
     /// The slot at which the line changes.
     #[must_use]
     pub const fn line_change(self) -> u8 {

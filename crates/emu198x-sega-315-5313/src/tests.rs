@@ -599,3 +599,72 @@ fn skipping_quiet_clocks_matches_ticking_them() {
         assert_eq!(ticked.framebuffer(), skipped.framebuffer());
     }
 }
+
+/// Letting the chip fall behind and catching it up lands on the same state as
+/// ticking it, and nothing a board watches changes on the way.
+#[test]
+fn running_unseen_clocks_matches_ticking_them() {
+    for (h40, display, dma) in [
+        (false, false, false),
+        (false, true, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let mut ticked = vdp(h40, display, 2);
+        ticked.write_control(0x8A03);
+        ticked.write_control(0x8014);
+        if dma {
+            ticked.write_control(0x9340);
+            ticked.write_control(0x9400);
+            command(&mut ticked, 0x21, 0x1000);
+        }
+        let mut ran = ticked.clone();
+        let seen = |v: &Vdp| {
+            let level = v.interrupt_level();
+            (
+                level,
+                v.vint_pending(),
+                v.bus_request(),
+                v.dma_read(),
+                v.frames(),
+            )
+        };
+        let (mut unseen, mut longest, mut step) = (0, 0, 0u32);
+        while ran.frames() < 2 {
+            step += 1;
+            let clocks = ran.unseen_mclks();
+            // Stop at arbitrary points as well as at the limit.
+            let clocks = if step % 3 == 0 {
+                clocks
+            } else {
+                clocks.min(step % 97)
+            };
+            ran.run(clocks);
+            unseen += clocks;
+            longest = longest.max(clocks);
+            let before = seen(&ticked);
+            for _ in 0..clocks {
+                ticked.tick();
+                assert_eq!(seen(&ticked), before, "an unseen clock showed something");
+            }
+            for vdp in [&mut ticked, &mut ran] {
+                if step % 5 == 0 {
+                    let _ = vdp.write_data(step as u16);
+                }
+                vdp.tick();
+                if let Some(address) = vdp.dma_read() {
+                    vdp.dma_word(address as u16 ^ 0x5A5A);
+                }
+                if step % 11 == 0 {
+                    vdp.acknowledge_interrupt();
+                }
+            }
+            assert_eq!(ticked.mclk(), ran.mclk());
+            assert_eq!(ticked.status(), ran.status());
+            assert_eq!(seen(&ticked), seen(&ran));
+        }
+        assert!(unseen > 0 && longest > MCLKS_PER_LINE / 3);
+        assert_eq!(format!("{ticked:?}"), format!("{ran:?}"));
+    }
+}
