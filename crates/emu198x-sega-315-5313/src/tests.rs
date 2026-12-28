@@ -563,3 +563,39 @@ fn reading_status_clears_the_sprite_flags() {
     assert_eq!(vdp.read_control() & 0x60, 0x60);
     assert_eq!(vdp.status() & 0x60, 0);
 }
+
+/// Skipping the quiet clocks lands on the same state as ticking them, in
+/// both widths, with the display on and off and a DMA running.
+#[test]
+fn skipping_quiet_clocks_matches_ticking_them() {
+    for (h40, display) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut ticked = vdp(h40, display, 2);
+        ticked.write_control(0x9300 | 0x40);
+        ticked.write_control(0x9400);
+        command(&mut ticked, 0x21, 0x1000);
+        let mut skipped = ticked.clone();
+        let mut skips = 0;
+        for step in 0..MCLKS_PER_LINE * 40 {
+            let quiet = skipped.quiet_mclks().min(step % 23);
+            skipped.skip_quiet(quiet);
+            skips += quiet;
+            for _ in 0..quiet {
+                ticked.tick();
+                assert_eq!(ticked.dma_read(), None, "a quiet clock did some work");
+            }
+            assert_eq!(ticked.hslot(), skipped.hslot());
+            assert_eq!(ticked.status(), skipped.status());
+            assert_eq!(ticked.vint_pending(), ticked.status() & 0x80 != 0);
+            for vdp in [&mut ticked, &mut skipped] {
+                vdp.tick();
+                if let Some(address) = vdp.dma_read() {
+                    vdp.dma_word(address as u16 ^ 0x5A5A);
+                }
+            }
+        }
+        assert!(skips > 0);
+        assert_eq!(ticked.mclk(), skipped.mclk());
+        assert_eq!(ticked.vram(), skipped.vram());
+        assert_eq!(ticked.framebuffer(), skipped.framebuffer());
+    }
+}
