@@ -373,6 +373,48 @@ impl Vdp {
         }
     }
 
+    /// How many master clocks can pass before the chip changes anything a
+    /// board sees without a port access: an interrupt, the bus request, a DMA
+    /// read or the frame count. It may name fewer than there are.
+    ///
+    /// A board can let the chip fall that far behind, then catch it up with
+    /// [`run`](Self::run) before it next uses a port.
+    #[must_use]
+    pub fn unseen_mclks(&self) -> u32 {
+        let dma = self.dma_run
+            || self.bus_request
+            || self.dma_start_at.is_some()
+            || self.dma_read.is_some();
+        if dma || !self.mode_5() {
+            return self.slot_left;
+        }
+        let width = self.width();
+        let next = if self.slot_left == 0 {
+            self.hslot
+        } else {
+            width.next_hslot(self.hslot)
+        };
+        let events = [VINT_SLOT, width.line_change(), Self::output_end_slot(width)];
+        self.slot_left + width.min_mclks_to(next, events)
+    }
+
+    /// Advance `mclks` master clocks at once, as that many calls to
+    /// [`tick`](Self::tick) would.
+    ///
+    /// `mclks` must be no more than [`unseen_mclks`](Self::unseen_mclks).
+    pub fn run(&mut self, mut mclks: u32) {
+        debug_assert!(mclks <= self.unseen_mclks(), "ran past a visible change");
+        while mclks > 0 {
+            if self.slot_left == 0 {
+                self.begin_slot();
+                self.slot_left = self.width().slot_mclks(self.hslot);
+            }
+            let step = self.slot_left.min(mclks);
+            self.skip_quiet(step);
+            mclks -= step;
+        }
+    }
+
     /// Everything that happens at the start of a slot.
     fn begin_slot(&mut self) {
         if !self.mode_5() {
